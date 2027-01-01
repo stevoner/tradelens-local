@@ -1,14 +1,22 @@
 # TradeLens Local
 
-An offline viewer for closed trades. Open **index.html** in a modern browser, then select **Открыть CSV** to import your own file. The interface is in Russian. No installation, account, API keys, or server required.
+An offline viewer for closed trades. Open **index.html** in a modern browser, then select **Открыть CSV** to import your own file. Select English, Ukrainian or Russian at the top. No installation, account, API keys, or server required.
 
 ## Try it
 
-The built-in fictional journal matches sample.csv. Its 12 trades produce 204 gross, 42 in fees, 162 net, seven positive outcomes and a maximum drawdown of 43. Filter by symbol to recompute the curve for that subset. **Скачать расчёт** downloads the selected rows with an additional net column. Remove that column before reimporting.
+The built-in fictional journal matches sample.csv. Its 12 trades produce 204 gross, 42 in fees, 162 net, seven positive outcomes and a maximum drawdown of 43. Filter by symbol to recompute the curve for that subset. **Скачать расчёт** downloads the selected rows with an additional net column. On reimport, net is recomputed from gross and fees.
 
-## Input contract
+## Spot fills
 
-UTF-8, comma separated, no CSV quoting. Use exactly this header and one row per completed trade.
+Try [Bybit](bybit.csv) or [Binance](binance.csv) with the file picker. Use the English headers from these fictional samples. Formats vary by export and region. Only spot fills in USDT are supported. Fields may be reordered. Use a single file per exchange, with the full history starting from zero holdings. Transfers and starting balances are not reconstructed. Avoid duplicate fills. Supplied Bybit transaction IDs must be unique.
+
+Time is sorted as recorded with no timezone conversion. Keep equal timestamps in execution order. Each sell is one realized outcome. The FIFO queue for that pair consumes buys from oldest to newest. Buy-side base fees reduce available quantity. Sell-side base fees increase the quantity consumed. USDT fees increase basis or reduce proceeds. The fee breakdown values base fees at fill value divided by quantity. Gross is net plus attributed fees. Open lots remain excluded. Other fee assets, including BNB on unrelated pairs, require conversion outside the app.
+
+Fill inputs accept up to 12 decimals. Allocation uses integer arithmetic in trillionths, carrying rounding remainders into the last lot portion. Realized results and fees are rounded to millionths per sale. Profit factor divides winning net amounts by absolute losses and shows a dash without losses. The daily plot groups only dates with sales.
+
+## Local journal input
+
+UTF-8, comma separated, optional double quotes, no multiline fields. Use exactly this header and one row per completed trade.
 
 ```csv
 date,symbol,gross,fees
