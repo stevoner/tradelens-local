@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>TradeLens Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10181e;color:#f1f4f6;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1060px;margin:auto;padding:30px 5%}header,nav,.flex{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}header{padding-bottom:22px;border-bottom:1px solid #314048}b{font-size:21px;letter-spacing:-.6px}em,.pos{color:#72e3bb;font-style:normal}.neg,#error{color:#ff9b87}h1{font-size:clamp(25px,4vw,36px);letter-spacing:-1px;margin:26px 0 3px}p,small,summary,th{color:#aac0cd}p{margin:0 0 16px}button,select{font:inherit;border:1px solid #42525c;color:inherit;background:#1a2832;border-radius:8px;padding:9px 13px;cursor:pointer}button:hover{border-color:#72e3bb}#upload{background:#72e3bb;color:#0d2926;font-weight:650}section,.cards div{background:#17242d;border:1px solid #30404a;border-radius:14px;padding:18px;margin-top:16px}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.cards strong{display:block;font-size:clamp(18px,3vw,28px);overflow-wrap:anywhere}svg{display:block;width:100%;margin:18px 0 6px}h2{font-size:17px;margin:0}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:right;padding:9px 5px;border-bottom:1px solid #31414c;font-weight:400}td:first-child,th:first-child{text-align:left}section{overflow:auto}summary{cursor:pointer}details{margin:20px 0}code{color:#ffd391}small{font-size:13px}#error{overflow-wrap:anywhere}#status{color:#ffce85;overflow-wrap:anywhere}@media(max-width:720px){.cards{grid-template-columns:1fr 1fr;gap:8px}.cards div,section{padding:12px}nav{gap:6px}button,select{padding:8px;font-size:14px}main{padding-top:16px}}
+</style>
+<main><header><b><em>◩</em> TradeLens <em>Local</em></b><small>Данные остаются в браузере</small></header>
+<h1>Результаты сделок</h1><p id="status"></p>
+<nav><input id="file" type="file" accept=".csv,text/csv" hidden><button id="upload">Открыть CSV</button><button id="sample">Пример</button><select aria-label="Инструмент" id="symbol"></select><button id="save">Скачать расчёт</button></nav>
+<div id="error" role="alert"></div>
+<div class="cards" id="stats"></div>
+<section><div class="flex"><h2>Накопленный результат</h2><small><em>━ После комиссий</em>　<span style="color:#ffd391">┄ До комиссий</span></small></div><div id="plot"></div><small id="range"></small></section>
+<section><h2>По инструментам</h2><table><thead><tr><th>Тикер</th><th>Сделки</th><th>В плюс</th><th>До комиссий</th><th>Комиссии</th><th>Итог</th></tr></thead><tbody id="rows"></tbody></table></section>
+<details><summary>Формат CSV и методика расчёта</summary><p>Одна закрытая сделка на строку, одна валюта для всего файла. Первая строка <code>date,symbol,gross,fees</code>. Пример строки <code>2026-01-03,ALPHA,44.20,4</code>. Укажите дату закрытия, тикер, прибыль или убыток до комиссий и сумму комиссий за вход и выход. До 10 000 строк, без кавычек, до 6 знаков после точки.</p><p>Сделки сортируются по дате, в пределах дня сохраняется исходный порядок. Просадка показывает максимальное снижение накопленного итога от предыдущего максимума, включая старт с нуля. Учитываются только закрытия. Доля прибыльных рассчитывается от всех сделок. Выгрузка сохраняет точность исходных чисел. Для отображения суммы округляются до двух знаков.</p><button id="template">Скачать пример CSV</button></details>
+<small>TradeLens Local · 0.1.0 · MIT</small></main>
+<script id="core">
+'use strict';
+function parseCSV(text){
+ const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+ if(lines.shift()?.trim()!=='date,symbol,gross,fees'||!lines.length||lines.length>10000) throw Error('Нужен заголовок date,symbol,gross,fees и от 1 до 10 000 сделок.');
+ return lines.map((line,i)=>{
+  const fields=line.split(',').map(s=>s.trim()),[date,symbol,g,f]=fields;
+  const bad=()=>{throw Error('Проверь строку '+(i+2)+' и формат CSV.')};
+  if(fields.length!==4||!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||!/^[A-Z0-9][A-Z0-9._/-]{0,29}$/.test(symbol))bad();
+  function money(v){if(!/^-?\d{1,12}(\.\d{1,6})?$/.test(v))bad();const [a,b='']=v.split('.');return BigInt(a+b.padEnd(6,'0'))}
+  const gross=money(g),fees=money(f);if(fees<0n)bad();
+  return {date,symbol,gross,fees,net:gross-fees}
+ }).sort((a,b)=>a.date.localeCompare(b.date))
+}
+function summarize(rows){
+ let net=0n,gross=0n,peak=0n,dd=0n,wins=0;
+ const curve=[[0n,0n]];
+ for(const r of rows){net+=r.net;gross+=r.gross;if(r.net>0n)wins++;if(net>peak)peak=net;if(peak-net>dd)dd=peak-net;curve.push([net,gross])}
+ return {net,gross,fees:gross-net,dd,wins,curve}
+}
+function exact(v){const a=v<0n?-v:v;return (v<0n?'-':'')+String(a/1000000n)+'.'+String(a%1000000n).padStart(6,'0')}
+</script>
+<script>
+const demo=`
+date,symbol,gross,fees
+2026-01-03,ALPHA,44,4
+2026-01-04,BETA,-13,3
+2026-01-05,ALPHA,32,4
+2026-01-06,GAMMA,2,3
+2026-01-08,BETA,47,4
+2026-01-09,ALPHA,-20,4
+2026-01-10,GAMMA,-16,3
+2026-01-12,BETA,38,3
+2026-01-13,ALPHA,31,4
+2026-01-15,BETA,-10,3
+2026-01-17,GAMMA,26,3
+2026-01-18,ALPHA,43,4
+`;
+const el=id=>document.getElementById(id),fmt=v=>Number(exact(v)).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}),tone=v=>v<0n?'neg':'pos';
+let all=[],shown=[];
+function draw(curve){
+ const w=Math.max(300,el('plot').clientWidth),h=230,left=78,values=curve.flat().map(n=>Number(n)/1e6),lo=Math.min(...values),hi=Math.max(...values),span=hi-lo||1;
+ const y=v=>h-16-(v-lo)/span*(h-32);
+ let svg='<svg role="img" aria-label="Результат по порядку закрытия сделок" viewBox="0 0 '+w+' '+h+'">';
+ for(const v of new Set([lo,0,hi]))svg+='<path stroke="#3b515d" d="M'+left+' '+y(v)+' H'+(w-6)+'"/><text x="0" y="'+(y(v)+4)+'" fill="#bdd1db" font-size="11">'+Number(v.toPrecision(4))+'</text>';
+ for(const j of [1,0])svg+='<polyline fill="none" stroke-width="2.5" '+(j?'stroke="#ffd391" stroke-dasharray="5 5"':'stroke="#72e3bb"')+' points="'+curve.map((p,i)=>(left+i*(w-left-6)/(curve.length-1))+','+y(Number(p[j])/1e6)).join(' ')+'"/>';
+ el('plot').innerHTML=svg+'</svg>'
+}
+function render(){
+ shown=all.filter(r=>!el('symbol').value||r.symbol===el('symbol').value);
+ const s=summarize(shown);
+ el('stats').innerHTML=[['Чистый итог',fmt(s.net),tone(s.net)],['Комиссии',fmt(s.fees),''],['Макс. просадка',fmt(s.dd),'neg'],['В плюс',(100*s.wins/shown.length).toFixed(1)+'%','']].map(([k,v,c])=>'<div><small>'+k+'</small><strong class="'+c+'">'+v+'</strong></div>').join('');
+ draw(s.curve);
+ el('range').textContent=shown[0].date+' — '+shown.at(-1).date+' · Закрытий '+shown.length+' · Прибыльных '+s.wins;
+ const groups=new Map();
+ for(const r of shown){if(!groups.has(r.symbol))groups.set(r.symbol,[]);groups.get(r.symbol).push(r)}
+ el('rows').replaceChildren();
+ for(const [sym,rs] of groups){const a=summarize(rs),tr=el('rows').insertRow();for(const item of [sym,rs.length,a.wins,fmt(a.gross),fmt(a.fees),fmt(a.net)])tr.insertCell().textContent=item;tr.lastChild.className=tone(a.net)}
+}
+function load(text,name){
+ all=parseCSV(text);el('status').textContent=name;el('error').textContent='';
+ el('symbol').replaceChildren(new Option('Все инструменты',''),...Array.from(new Set(all.map(r=>r.symbol)),s=>new Option(s,s)));render()
+}
+function download(text,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+el('upload').onclick=()=>el('file').click();
+el('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>2000000)throw Error('Файл больше 2 МБ.');load(await file.text(),file.name)}catch(err){el('error').textContent=err.message+' Остались предыдущие данные.'}finally{e.target.value=''}};
+el('symbol').onchange=render;
+el('save').onclick=()=>download('date,symbol,gross,fees,net\n'+shown.map(r=>[r.date,r.symbol,exact(r.gross),exact(r.fees),exact(r.net)].join(',')).join('\n'),'result.csv');
+el('template').onclick=()=>download(demo.trim(),'sample.csv');
+el('sample').onclick=()=>load(demo,'Вымышленные данные · USDT');
+window.onresize=()=>draw(summarize(shown).curve);
+el('sample').click();
+</script></html>
