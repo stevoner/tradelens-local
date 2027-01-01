@@ -1,5 +1,7 @@
 # TradeLens Local 1.0.0
 
+[Try the live demo](https://tradelens-local-bykk.onrender.com/) · [Share feedback](https://github.com/stevoner/tradelens-local/issues/new)
+
 Open index.html locally in a modern browser. No install or exchange login required.
 
 - Explore the fictional journal or import English Bybit and Binance USDT spot CSVs matching the attached examples.

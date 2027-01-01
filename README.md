@@ -1,5 +1,7 @@
 # TradeLens Local
 
+[Try the live demo](https://tradelens-local-bykk.onrender.com/) · [Share feedback](https://github.com/stevoner/tradelens-local/issues/new)
+
 An offline viewer for closed trades. Open **index.html** in a modern browser, then select **Открыть CSV** to import your own file. Select English, Ukrainian or Russian at the top. No installation, account, API keys, or server required.
 
 ## Try it
